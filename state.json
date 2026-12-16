@@ -1,7 +1,7 @@
 {
- "_fb_checked": 1797445457.0933597,
+ "_fb_checked": 1797447498.136592,
  "_hello": "2026-12-16",
- "_watch_sig": "ALT,ASY,CRE,CSR,DGT,FLI,HAL,LPY,MAN,MCO,MCV,MIA,MOB,NVR,SFD,SPT,URM,WAC,WBQ",
+ "_watch_sig": "ABY,ADK,BLV,BNA,DGT,LVM,MAN,MAU,MCO,MCV,MIA,MUF,SFD,SPT,TRA,WAC,WBQ",
  "alerts": [
   {
    "drive": 17,
@@ -10,6 +10,14 @@
    "loc": "SPT",
    "score": 9,
    "value": 599
+  },
+  {
+   "drive": 12,
+   "id": "TRA-1797447523",
+   "jobs": 8.6,
+   "loc": "TRA",
+   "score": 9,
+   "value": 465
   }
  ],
  "fb_since": 0,
@@ -50,6 +58,15 @@
    "score": 9,
    "ts": 1797437850.128584,
    "value": 599.4248204533005
+  },
+  "TRA": {
+   "keys": [
+    "LIV",
+    "LPY"
+   ],
+   "score": 9,
+   "ts": 1797447523.724048,
+   "value": 465.168338546696
   }
  }
 }

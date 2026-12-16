@@ -6,16 +6,13 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Push a test notification to your phone
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Push a realistic test alert (made-up Manchester disruption)
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-        run: |
-          curl -sS -f \
-            -H "Title: Uber Rail Radar - TEST" \
-            -H "Priority: 4" \
-            -H "Tags: taxi,white_check_mark" \
-            -d "Test alert from GitHub. If you can see this, real disruption alerts will reach your phone the same way." \
-            "https://ntfy.sh/$NTFY_TOPIC"
-          echo "Test alert sent"
+        run: python -u tools/fake_alert.py

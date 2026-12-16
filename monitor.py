@@ -1,5 +1,5 @@
 """
-Uber Rail Radar v4 - follows you, thinks like a stranded passenger, never disturbs you while driving.
+Uber Rail Radar v4.1 - follows you, thinks like a stranded passenger, never disturbs you while driving.
 
 For every cancelled, badly delayed or short-terminated train it asks, per destination:
   1. What are this passenger's real options?  next direct train (any operator), a one-change
@@ -15,6 +15,13 @@ Only one alert per incident, with a 1-10 score - and only during your shifts.
 v4: reads your live location + speed (OwnTracks -> private ntfy topic). Watches the stations
 around you anywhere in the UK, only alerts for STRONG opportunities you can reach within
 MAX_DRIVE minutes, and holds every alert while you are driving - it fires once you stop.
+
+v4.1 health checks (each one tells you once when it breaks, and once when it's fixed):
+  rail data   most stations failing, or the hubs suddenly showing no trains at all
+  location    OwnTracks not reporting for LOC_STALE_MIN minutes during your shift
+  alerts      a phone alert that couldn't be delivered after 3 tries (emailed via healthchecks.io)
+  script      the scan crashing several times in a row, or the whole run dying
+Plus a quiet "radar on" message at the start of each shift, so silence never leaves you guessing.
 
 Run:  python monitor.py           (one check)
       python monitor.py --loop    (keeps checking until the shift ends)
@@ -62,7 +69,8 @@ CFG = {k: env_f(k, v) for k, v in {
     "MAX_MILES": 220, "LOOKAHEAD_MIN": 60, "LOOKBACK_MIN": 25, "MIN_DELAY": 30,
     "POLL_HUBS": 60, "POLL_OTHERS": 180, "POLL_HOT": 30,
     "SHIFT_START": 12, "SHIFT_END_WEEKDAY": 3, "SHIFT_END_WEEKEND": 7, "PRE_SHIFT_MIN": 30,
-    "REALERT_MIN": 90, "CITY_MPH": 18,
+    "REALERT_MIN": 90, "CITY_MPH": 22, "OPEN_MPH": 50,
+    "LOC_STALE_MIN": 45, "RAIL_FAIL_SHARE": 0.5, "BAD_LOOPS": 4,
 }.items()}
 WEEKEND_SHIFTS = {int(x) for x in os.environ.get("WEEKEND_SHIFTS", "4,5,6").split(",") if x.strip()}
 
@@ -250,7 +258,7 @@ def uber_share(wtp, fare, no_alt, overnight):
 def fetch_board(crs):
     key = os.environ.get("RDM_API_KEY")
     if not key:
-        raise SystemExit("RDM_API_KEY is not set")
+        raise RuntimeError("RDM_API_KEY secret is missing")
     req = urllib.request.Request(API_URL.format(crs=crs),
                                  headers={"x-apikey": key, "User-Agent": "uber-rail-radar"})
     if time.time() < BACKOFF["until"]:
@@ -449,7 +457,7 @@ def drive_minutes(frm, crs):
         return 99
     miles = haversine(frm, COORDS[crs][:2]) * CFG["ROAD_FACTOR"]
     town = min(miles, 4.0)                      # first few miles through town
-    return 4 + town / CFG["CITY_MPH"] * 60 + max(0.0, miles - 4) / 50 * 60
+    return 2 + town / CFG["CITY_MPH"] * 60 + max(0.0, miles - 4) / CFG["OPEN_MPH"] * 60
 
 # ---------------------------------------------------------------- core
 
@@ -627,9 +635,101 @@ def push(o, title, body, alert_id):
              "body": f"down {alert_id}", "clear": True},
         ],
     }
-    req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(payload).encode(),
-                                 headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(req, timeout=15).read()
+    ntfy_send(payload)
+
+
+def ntfy_send(payload, tries=3):
+    """Send to ntfy, retrying on network trouble. Raises if every try fails."""
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(payload).encode(),
+                                         headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=15).read()
+            return
+        except Exception as e:
+            last = e
+            time.sleep(2 + 4 * i)
+    raise RuntimeError(f"ntfy unreachable after {tries} tries: {last}")
+
+# ---------------------------------------------------------------- health checks
+
+def hc_ping(suffix="", msg=""):
+    """healthchecks.io: '' = all good, '/fail' = problem (it emails you), '/start' = run began."""
+    url = os.environ.get("HEALTHCHECK_URL")
+    if not url or os.environ.get("DRY_RUN"):
+        return
+    try:
+        urllib.request.urlopen(urllib.request.Request(url.rstrip("/") + suffix,
+                               data=msg[:9000].encode() or None), timeout=10).read()
+    except Exception:
+        pass
+
+
+def notify_health(title, body, prio=2):
+    """Low-key status message to your phone (priority 2 = quiet, no sound)."""
+    topic = os.environ.get("NTFY_TOPIC")
+    if os.environ.get("DRY_RUN") or not topic:
+        print(f"  [health push p{prio}] {title} | {body}")
+        return True
+    try:
+        ntfy_send({"topic": topic, "title": title, "message": body, "priority": prio,
+                   "tags": ["gear"]}, tries=2)
+        return True
+    except Exception as e:
+        print(f"  health push failed: {e}")
+        return False
+
+
+HEALTH_SHORT = {"rail": "Rail data", "rail_empty": "Rail data", "location": "Location",
+                "alerts": "Alerts", "script": "Scanning"}
+HEALTH_TEXT = {
+    "rail": ("Rail data failing", "The radar can't read the live train boards, so it can't see "
+             "disruption. Usually a Rail Data Marketplace outage - it retries by itself."),
+    "rail_empty": ("Rail data looks empty", "The main hubs are showing no trains at all, which "
+                   "isn't normal. The data feed may be broken."),
+    "location": ("Location not updating", "OwnTracks hasn't reported for a while, so alerts are "
+                 "measured from Piccadilly. Open OwnTracks and tap upload; keep its battery "
+                 "setting on Unrestricted."),
+    "alerts": ("Alerts not being delivered", "A phone alert couldn't be sent after 3 tries."),
+    "script": ("Radar keeps crashing", "The scan has failed several times in a row."),
+}
+
+
+def health_update(state, key, bad, detail, now, driving=False):
+    """Tell you ONCE when a check breaks (after it stays broken) and once when it's fixed."""
+    h = state.setdefault("health", {}).setdefault(key, {"bad": 0, "told": False})
+    title, text = HEALTH_TEXT[key]
+    if bad:
+        h["bad"] += 1
+        h["detail"] = detail[:200]
+        need = 1 if key in ("alerts", "location") else CFG["BAD_LOOPS"]
+        if h["bad"] >= need and not h["told"] and not driving:
+            body = f"{text}\n\nDetail: {detail[:200]}\n{now:%a %H:%M}"
+            hc_ping("/fail", f"{title}: {detail}")
+            if key == "alerts" or notify_health(f"⚠ Radar: {title}", body, prio=3):
+                h["told"] = True
+    else:
+        if h["told"]:
+            notify_health(f"✅ Radar: {HEALTH_SHORT[key]} back to normal",
+                          f"Fixed at {now:%H:%M}. Nothing for you to do.")
+        h.update(bad=0, told=False, detail="")
+
+
+def health_problems(state):
+    return [f"{k}: {v.get('detail', '')}" for k, v in state.get("health", {}).items() if v.get("told")]
+
+
+def shift_day(now):
+    """The date your current shift started (a 02:00 Saturday scan belongs to Friday's shift)."""
+    return (now - timedelta(hours=int(CFG["SHIFT_START"]) - 1)).date().isoformat()
+
+
+def area_name(loc):
+    if not loc:
+        return "Piccadilly (no live location)"
+    crs = min(COORDS, key=lambda c: haversine(loc, COORDS[c][:2]))
+    return f"near {name_of(crs)}"
 
 # ---------------------------------------------------------------- state
 
@@ -697,6 +797,11 @@ def run_once(fetch=fetch_board, now=None, state=None, cache=None, driver=None):
     drv = driver if driver is not None else driver_state()
     loc = drv["loc"] if drv else None
     stations = watch_list(loc)
+    sig = ",".join(sorted(stations))
+    if state.get("_watch_sig") != sig:
+        state["_watch_sig"] = sig
+        print(f"  watching {len(stations)} stations {area_name(loc)}: " +
+              ", ".join(f"{name_of(c)} ({drive_minutes(loc or BASE_LOC, c):.0f}m)" for c in stations))
     boards, errors = {}, []
     for crs, why in stations.items():
         if cache is not None and crs in cache:
@@ -729,6 +834,7 @@ def run_once(fetch=fetch_board, now=None, state=None, cache=None, driver=None):
 
     driving = bool(drv and drv["driving"])
     sent = held = 0
+    push_errors = []
     for o in sorted(opps, key=lambda o: -o["value"]):
         if o.get("skip"):
             print(f"  skip {o['loc']}: {o['skip']}")
@@ -747,25 +853,51 @@ def run_once(fetch=fetch_board, now=None, state=None, cache=None, driver=None):
                     "jobs": round(o["groups"], 1), "value": round(o["value"]),
                     "drive": round(o["drive"])}])[-300:]
             except Exception as e:
-                errors.append(f"push failed: {e}")
+                push_errors.append(str(e))
+                state["locs"].pop(o["loc"], None)   # try this alert again next loop
     for k in [k for k, v in state["locs"].items() if now.timestamp() - v["ts"] > 6 * 3600]:
         del state["locs"][k]
     poll_feedback(state)
+
+    # ---- health checks
+    fail_share = len(errors) / max(1, len(stations))
+    health_update(state, "rail", fail_share >= CFG["RAIL_FAIL_SHARE"],
+                  f"{len(errors)}/{len(stations)} stations failed - {errors[0] if errors else ''}", now, driving)
+    hubs_seen = [c for c in boards if c in HUBS]
+    h = now.hour + now.minute / 60
+    empty = (len(hubs_seen) >= 2 and 6.5 <= h < 23 and
+             all(not boards[c].get("trainServices") for c in hubs_seen))
+    health_update(state, "rail_empty", empty, f"{len(hubs_seen)} hubs, all with no trains listed", now, driving)
+    if os.environ.get("LOC_TOPIC"):
+        stale = drv is None or drv["age"] > CFG["LOC_STALE_MIN"]
+        health_update(state, "location", stale,
+                      "no location in the last 2 h" if drv is None else f"last update {drv['age']:.0f} min ago",
+                      now, driving)
+    health_update(state, "alerts", bool(push_errors), "; ".join(push_errors)[:200], now)
+
+    # ---- quiet "radar on" message, once per shift
+    if not state.get("_hello") == shift_day(now) and not driving and len(errors) < len(stations):
+        loc_txt = (f"location {drv['age']:.0f} min old" if drv else
+                   "no live location yet (using Piccadilly)" if os.environ.get("LOC_TOPIC") else "location off")
+        if notify_health("🟢 Radar on for your shift",
+                         f"Watching {len(stations)} stations {area_name(loc)} · {loc_txt} · "
+                         f"rail data {'OK' if not errors else f'{len(errors)} station errors'}.\n"
+                         "Silence from now on = nothing worth driving for."):
+            state["_hello"] = shift_day(now)
     if own_state:
         save_state(state)
     mode = ("no live location" if not drv else
             f"DRIVING {drv['speed']:.0f} km/h - holding {held}" if driving else
             f"idle {min(drv.get('still_for', 0), 999):.0f} min, location {drv['age']:.0f} min old")
     print(f"{now:%a %H:%M:%S} watched {len(boards)} stations, {len(opps)} disrupted point(s), "
-          f"{sent} alert(s) sent [{mode}]")
+          f"{sent} alert(s) sent [{mode}]" + (f" [{len(errors)} errors]" if errors else ""))
     if errors:
         print("  errors: " + "; ".join(errors[:6]))
-    hc = os.environ.get("HEALTHCHECK_URL")
-    if hc and not os.environ.get("DRY_RUN") and len(errors) < len(stations):
-        try:
-            urllib.request.urlopen(hc, timeout=10).read()
-        except Exception:
-            pass
+    problems = health_problems(state)
+    if problems:
+        hc_ping("/fail", "\n".join(problems))
+    else:
+        hc_ping("", f"{len(boards)} stations, {len(opps)} disrupted, {sent} sent, {mode}")
     return opps
 
 
@@ -775,23 +907,39 @@ def main():
     a = ap.parse_args()
     if not in_shift(datetime.now(UK)):
         print(f"{datetime.now(UK):%a %H:%M} outside shift hours - not scanning")
+        hc_ping("", "outside shift hours")
         return
     if not a.loop:
         run_once()
         return
     cache, state = {}, load_state()
     print("Radar v4 running: follows your location, holds alerts while you drive")
+    crashes = 0
     while in_shift(datetime.now(UK)):
         started = time.time()
         try:
             run_once(state=state, cache=cache)
+            crashes = 0
+            health_update(state, "script", False, "", datetime.now(UK))
+        except Exception as e:
+            crashes += 1
+            print(f"run failed: {e!r}", file=sys.stderr)
+            health_update(state, "script", crashes >= 3, repr(e), datetime.now(UK))
+        try:
             save_state(state)
         except Exception as e:
-            print(f"run failed: {e}", file=sys.stderr)
+            print(f"could not save state: {e}", file=sys.stderr)
         sys.stdout.flush()
         time.sleep(max(5, CFG["POLL_HOT"] - (time.time() - started)))
     print("Shift over - radar stopping")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException as e:   # the whole script died - make sure you hear about it
+        hc_ping("/fail", f"Radar crashed: {e!r}")
+        notify_health("⚠ Radar crashed", f"{e!r}\nIt will restart with the next scheduled run.", prio=3)
+        raise

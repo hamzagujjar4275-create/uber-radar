@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1797447498.136592,
+ "_fb_checked": 1797450516.5455213,
  "_hello": "2026-12-16",
  "_watch_sig": "ABY,ADK,BLV,BNA,DGT,LVM,MAN,MAU,MCO,MCV,MIA,MUF,SFD,SPT,TRA,WAC,WBQ",
  "alerts": [
@@ -18,6 +18,14 @@
    "loc": "TRA",
    "score": 9,
    "value": 465
+  },
+  {
+   "drive": 15,
+   "id": "SPT-1797448890",
+   "jobs": 3.9,
+   "loc": "SPT",
+   "score": 7,
+   "value": 231
   }
  ],
  "fb_since": 0,
@@ -29,9 +37,9 @@
    "told": false
   },
   "location": {
-   "bad": 0,
-   "detail": "",
-   "told": false
+   "bad": 20,
+   "detail": "last update 55 min ago",
+   "told": true
   },
   "rail": {
    "bad": 0,
@@ -52,12 +60,11 @@
  "locs": {
   "SPT": {
    "keys": [
-    "CRE",
-    "STA"
+    "CRE"
    ],
-   "score": 9,
-   "ts": 1797437850.128584,
-   "value": 599.4248204533005
+   "score": 7,
+   "ts": 1797448890.87408,
+   "value": 231.26116152388877
   },
   "TRA": {
    "keys": [

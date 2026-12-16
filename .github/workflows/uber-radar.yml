@@ -1,10 +1,10 @@
 name: Uber rail radar
 
-# Near-continuous watcher: each run scans for ~28 min (hot stations 30s, hubs 60s, others 3 min).
-# A new run is queued every 15 min and starts the moment the previous one ends.
+# Runs only around your shifts (script also checks exact hours and stops at shift end).
+# Hours below are UTC and cover both GMT and BST.
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/15 10-23,0-6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -28,9 +28,8 @@ jobs:
           RDM_API_KEY: ${{ secrets.RDM_API_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+          LOC_TOPIC: ${{ secrets.LOC_TOPIC }}
           MIN_FARE: "30"
-          MIN_GAP: "40"
-          SURGE: "1.0"
         run: timeout 28m python -u monitor.py --loop || true
       - name: Save state
         if: always()

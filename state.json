@@ -1,7 +1,26 @@
 {
- "_fb_checked": 1797436789.9979591,
- "alerts": [],
+ "_fb_checked": 1797439297.6188154,
+ "alerts": [
+  {
+   "drive": 17,
+   "id": "SPT-1797437850",
+   "jobs": 8.1,
+   "loc": "SPT",
+   "score": 9,
+   "value": 599
+  }
+ ],
  "fb_since": 0,
  "feedback": {},
- "locs": {}
+ "locs": {
+  "SPT": {
+   "keys": [
+    "CRE",
+    "STA"
+   ],
+   "score": 9,
+   "ts": 1797437850.128584,
+   "value": 599.4248204533005
+  }
+ }
 }

@@ -1,5 +1,7 @@
 {
- "_fb_checked": 1797439297.6188154,
+ "_fb_checked": 1797441705.0351057,
+ "_hello": "2026-12-16",
+ "_watch_sig": "ALT,BNA,CHU,CRE,DGT,EDY,GTY,HAL,HDG,MAN,MAU,MCO,MCV,MIA,NVR,SFD,SPT,SYA,WAC,WBQ",
  "alerts": [
   {
    "drive": 17,
@@ -12,6 +14,33 @@
  ],
  "fb_since": 0,
  "feedback": {},
+ "health": {
+  "alerts": {
+   "bad": 0,
+   "detail": "",
+   "told": false
+  },
+  "location": {
+   "bad": 0,
+   "detail": "",
+   "told": false
+  },
+  "rail": {
+   "bad": 0,
+   "detail": "",
+   "told": false
+  },
+  "rail_empty": {
+   "bad": 0,
+   "detail": "",
+   "told": false
+  },
+  "script": {
+   "bad": 0,
+   "detail": "",
+   "told": false
+  }
+ },
  "locs": {
   "SPT": {
    "keys": [

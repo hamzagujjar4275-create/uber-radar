@@ -1,37 +1,34 @@
 """
-Uber Rail Radar - finds HIGH-VALUE Uber jobs created by train disruption.
+Uber Rail Radar v4 - follows you, thinks like a stranded passenger, never disturbs you while driving.
 
-Instead of "a station has cancellations", it asks for every cancelled or badly
-delayed train:
-  1. Where are the stranded passengers actually going?   (calling points)
-  2. Is that far enough to be a £30-£40+ job?              (distance -> fare estimate)
-  3. Is there another train soon that gets them there?     (same station + nearby sister stations)
-  4. Is it peak / late night / a major incident?           (bigger crowds, last trains)
-Only if the answer is "long trip, long wait" do you get a phone push.
+For every cancelled, badly delayed or short-terminated train it asks, per destination:
+  1. What are this passenger's real options?  next direct train (any operator), a one-change
+     connection, a train from a walkable nearby station, tram, Merseyrail, replacement bus.
+  2. How late will they get home vs. plan?    (best alternative arrival - planned arrival)
+  3. Would they pay the Uber fare for that?   willingness-to-pay curve by delay, time of day,
+     last-train-gone, airport trips.
+  4. How many people is that?                 train length x how full x share going there.
+  5. Is it worth YOUR drive?                  other drivers nearby, how long the demand lasts,
+     and your live distance from the station (OwnTracks -> ntfy, optional).
+Only one alert per incident, with a 1-10 score - and only during your shifts.
 
-Partial cancellations are handled too: if a Manchester -> Liverpool train is
-terminated at Warrington, the alert says "Warrington Bank Quay", because that
-is where people get thrown off.
+v4: reads your live location + speed (OwnTracks -> private ntfy topic). Watches the stations
+around you anywhere in the UK, only alerts for STRONG opportunities you can reach within
+MAX_DRIVE minutes, and holds every alert while you are driving - it fires once you stop.
 
-Run once:  python monitor.py        Run forever (recommended):  python monitor.py --loop
+Run:  python monitor.py           (one check)
+      python monitor.py --loop    (keeps checking until the shift ends)
 
-Environment variables
-  RDM_API_KEY      Consumer key for "Live Departure Board" on raildata.org.uk   (required)
-  NTFY_TOPIC       your private ntfy.sh topic name -> instant phone push          (recommended)
-  GMAIL_USER / GMAIL_APP_PASS / ALERT_TO   optional email copy of each alert
-Tuning (all optional)
-  MIN_FARE=30          only alert for jobs estimated at or above this (GBP)
-  MIN_GAP=40           minutes until next usable train must be at least this
-  MAX_MILES_SHORT=50   furthest trip counted when the wait is under an hour (people just wait)
-  MAX_MILES_LONG=150   furthest trip counted when the wait is 2h+ / no train in sight
-  MAX_MILES_NIGHT=220  furthest trip counted when the last train has gone late at night
-  LOOKAHEAD_MIN=60     look at trains due to leave in the next N minutes
-  LOOKBACK_MIN=25      ...and ones that were due up to N minutes ago
-  BIG_DELAY=60         a train this many minutes late counts as "effectively cancelled"
-  SURGE=1.0            multiply fare estimates (disruption often triggers surge)
-  FARE_BASE=2.5  FARE_PER_MILE=1.25  FARE_PER_MIN=0.20   your local UberX rates
-  HEALTHCHECK_URL      optional healthchecks.io ping URL - warns you if the radar stops
-  DRY_RUN=1            print alerts instead of sending
+Environment
+  RDM_API_KEY        Rail Data Marketplace consumer key                       (required)
+  NTFY_TOPIC         ntfy topic for alerts                                    (required)
+  LOC_TOPIC          optional private ntfy topic your OwnTracks app posts location to
+  HEALTHCHECK_URL    optional healthchecks.io ping URL
+Tuning (optional)
+  MIN_FARE=30  MIN_GROUPS=3.0  MIN_VALUE=150  MAX_DRIVE=20  IDLE_MIN=4  SURGE=1.0
+  FARE_BASE=2.5  FARE_PER_MILE=1.25  FARE_PER_MIN=0.20
+  SHIFT_START=12  SHIFT_END_WEEKDAY=3  SHIFT_END_WEEKEND=7  WEEKEND_SHIFTS=4,5,6 (Fri,Sat,Sun)
+  DRY_RUN=1  print instead of sending        IGNORE_SHIFT=1  run outside shift hours
 """
 
 import argparse
@@ -39,57 +36,16 @@ import json
 import math
 import os
 import re
-import smtplib
 import sys
 import time
-import urllib.parse
+import urllib.error
 import urllib.request
+from bisect import bisect_left
 from datetime import datetime, timedelta
-from email.mime.text import MIMEText
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UK = ZoneInfo("Europe/London")
-
-# ---------------------------------------------------------------- stations
-# CRS code -> area label. Add/remove lines freely.
-STATIONS = {
-    # Manchester
-    "MAN": "Manchester", "MCV": "Manchester", "MCO": "Manchester", "DGT": "Manchester",
-    "SFD": "Manchester", "MIA": "Manchester", "SPT": "Manchester",
-    # Liverpool
-    "LIV": "Liverpool", "LVC": "Liverpool", "MRF": "Liverpool", "LPY": "Liverpool",
-    # Warrington
-    "WBQ": "Warrington", "WAC": "Warrington",
-    # Cheshire
-    "CTR": "Cheshire", "CRE": "Cheshire", "MAC": "Cheshire", "WML": "Cheshire",
-    "RUN": "Cheshire", "WID": "Cheshire", "NWI": "Cheshire", "HTF": "Cheshire",
-    "WSF": "Cheshire", "KNF": "Cheshire", "CNG": "Cheshire", "NAN": "Cheshire",
-    "ELP": "Cheshire",
-    # Others
-    "PRE": "Preston", "SOT": "Stoke",
-}
-
-# Stations close enough that a stranded passenger could walk / hop across.
-# An alternative train from a sister station counts, with a time penalty.
-SISTERS = [
-    {"MAN", "MCV", "MCO", "DGT", "SFD"},
-    {"LIV", "LVC", "MRF"},
-    {"WBQ", "WAC"},
-]
-SISTER_PENALTY_MIN = 15
-
-MAJOR_WORDS = re.compile(
-    r"major disruption|line(s)? (is |are )?blocked|all lines|severe|no trains|"
-    r"lines? closed|disruption is expected until the end of the day|do not travel",
-    re.I,
-)
-
-API_URL = os.environ.get(
-    "RDM_URL",
-    "https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120/"
-    "GetDepBoardWithDetails/{crs}?numRows=150&timeWindow=120",
-)
 
 
 def env_f(name, default):
@@ -100,14 +56,58 @@ def env_f(name, default):
 
 
 CFG = {k: env_f(k, v) for k, v in {
-    "MIN_FARE": 30, "MIN_GAP": 40, "MAX_MILES_SHORT": 50, "MAX_MILES_LONG": 150,
-    "MAX_MILES_NIGHT": 220, "POLL_HUBS": 60, "POLL_OTHERS": 180, "POLL_HOT": 30, "LOOKAHEAD_MIN": 60,
-    "LOOKBACK_MIN": 25, "BIG_DELAY": 60, "SURGE": 1.0, "FARE_BASE": 2.5,
-    "FARE_PER_MILE": 1.25, "FARE_PER_MIN": 0.20, "ROAD_FACTOR": 1.3,
-    "REALERT_MIN": 45,
+    "MIN_FARE": 30, "MIN_GROUPS": 3.0, "MIN_VALUE": 150, "SURGE": 1.0, "MAX_DRIVE": 20,
+    "NEAR_STATIONS": 15, "POLL_NEAR": 120, "MAX_WATCH": 45, "DRIVING_KMH": 12, "IDLE_MIN": 4,
+    "FARE_BASE": 2.5, "FARE_PER_MILE": 1.25, "FARE_PER_MIN": 0.20, "ROAD_FACTOR": 1.3,
+    "MAX_MILES": 220, "LOOKAHEAD_MIN": 60, "LOOKBACK_MIN": 25, "MIN_DELAY": 30,
+    "POLL_HUBS": 60, "POLL_OTHERS": 180, "POLL_HOT": 30,
+    "SHIFT_START": 12, "SHIFT_END_WEEKDAY": 3, "SHIFT_END_WEEKEND": 7, "PRE_SHIFT_MIN": 30,
+    "REALERT_MIN": 90, "CITY_MPH": 18,
 }.items()}
+WEEKEND_SHIFTS = {int(x) for x in os.environ.get("WEEKEND_SHIFTS", "4,5,6").split(",") if x.strip()}
 
-# ---------------------------------------------------------------- helpers
+API_URL = os.environ.get(
+    "RDM_URL",
+    "https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120/"
+    "GetDepBoardWithDetails/{crs}?numRows=150&timeWindow=120",
+)
+
+# ---------------------------------------------------------------- geography
+STATIONS = {
+    "MAN": "Manchester", "MCV": "Manchester", "MCO": "Manchester", "DGT": "Manchester",
+    "SFD": "Manchester", "MIA": "Manchester", "SPT": "Manchester",
+    "LIV": "Liverpool", "LVC": "Liverpool", "MRF": "Liverpool", "LPY": "Liverpool",
+    "WBQ": "Warrington", "WAC": "Warrington",
+    "CTR": "Cheshire", "CRE": "Cheshire", "MAC": "Cheshire", "WML": "Cheshire",
+    "RUN": "Cheshire", "WID": "Cheshire", "NWI": "Cheshire", "HTF": "Cheshire",
+    "WSF": "Cheshire", "KNF": "Cheshire", "CNG": "Cheshire", "NAN": "Cheshire",
+    "ELP": "Cheshire", "PRE": "Preston", "SOT": "Stoke",
+}
+HUBS = {"MAN", "MCV", "MIA", "SPT", "LIV", "LPY", "WBQ", "CRE", "PRE", "SOT", "CTR"}
+SISTERS = [{"MAN", "MCV", "MCO", "DGT", "SFD"}, {"LIV", "LVC", "MRF"}, {"WBQ", "WAC"}]
+WALK_MIN = 15
+
+# How many other drivers you compete with at each pickup point (1 = few, lower = crowded).
+COMPETITION = {"MAN": 0.6, "MCV": 0.65, "MIA": 0.55, "LIV": 0.6, "MCO": 0.8, "DGT": 0.8,
+               "SPT": 0.85, "PRE": 0.85, "CRE": 0.9, "WBQ": 0.9, "LPY": 0.85, "SOT": 0.9,
+               "CTR": 0.85, "LVC": 0.75, "MRF": 0.8}
+
+# Relative passenger weight of destination stations (bigger = more people heading there).
+BIG = {"LDS": 5, "LIV": 5, "MAN": 5, "MCV": 4, "EUS": 5, "BHM": 5, "YRK": 3, "SHF": 4, "NCL": 3,
+       "GLC": 3, "EDB": 3, "PRE": 3, "CRE": 3, "SOT": 3, "HUD": 3, "BPN": 3, "LAN": 2, "WGN": 3,
+       "WGW": 2, "BON": 3, "CTR": 3, "SPT": 3, "WBQ": 3, "WAC": 2, "MIA": 4, "LPY": 3, "MKC": 3,
+       "NOT": 3, "DBY": 3, "BRI": 3, "CDF": 3, "HUL": 3, "SCA": 2, "BLK": 2, "BBN": 2,
+       "OXR": 2, "CAR": 2, "OXN": 2, "RDG": 3, "BTN": 2, "MCO": 3}
+
+# Manchester tram alternatives: (national-rail station reachable by Metrolink) -> tram minutes
+# from the city centre. Trams run ~06:00-23:45.
+TRAM = {"MIA": 45, "ALT": 30, "NVR": 28, "RCD": 55, "AHN": 25, "ECC": 25, "EDY": 30,
+        "OLW": 35, "MLY": 35}
+TRAM_ORIGINS = {"MAN", "MCV", "DGT", "SFD", "MCO"}
+AIRPORTS = {"MIA", "LPY"}
+
+BASE_LOC = (53.4774, -2.2309)  # Manchester Piccadilly - used when no live location
+
 
 def load_coords():
     with open(os.path.join(HERE, "stations.json"), encoding="utf-8") as f:
@@ -117,30 +117,38 @@ def load_coords():
 COORDS = load_coords()
 
 
-def name_of(crs, fallback=None):
-    return COORDS.get(crs, (0, 0, fallback or crs))[2]
+def name_of(crs):
+    return COORDS.get(crs, (0, 0, crs))[2]
+
+
+def haversine(a, b):
+    p = math.pi / 180
+    h = (math.sin((b[0] - a[0]) * p / 2) ** 2 +
+         math.cos(a[0] * p) * math.cos(b[0] * p) * math.sin((b[1] - a[1]) * p / 2) ** 2)
+    return 3958.8 * 2 * math.asin(math.sqrt(h))
 
 
 def road_miles(a, b):
     if a not in COORDS or b not in COORDS:
         return None
-    la1, lo1, _ = COORDS[a]
-    la2, lo2, _ = COORDS[b]
-    p = math.pi / 180
-    h = (math.sin((la2 - la1) * p / 2) ** 2 +
-         math.cos(la1 * p) * math.cos(la2 * p) * math.sin((lo2 - lo1) * p / 2) ** 2)
-    return 3958.8 * 2 * math.asin(math.sqrt(h)) * CFG["ROAD_FACTOR"]
+    return haversine(COORDS[a][:2], COORDS[b][:2]) * CFG["ROAD_FACTOR"]
 
 
 def est_fare(miles):
-    minutes = 8 + miles * 1.5  # ~40 mph average plus getting out of town
-    fare = CFG["FARE_BASE"] + CFG["FARE_PER_MILE"] * miles + CFG["FARE_PER_MIN"] * minutes
-    return fare * CFG["SURGE"], minutes
+    minutes = 8 + miles * 1.5
+    return (CFG["FARE_BASE"] + CFG["FARE_PER_MILE"] * miles + CFG["FARE_PER_MIN"] * minutes) * CFG["SURGE"]
 
+
+def sisters_of(crs):
+    for g in SISTERS:
+        if crs in g:
+            return g - {crs}
+    return set()
+
+# ---------------------------------------------------------------- time helpers
 
 def hhmm(s, now):
-    """'18:42' -> datetime nearest to now (handles midnight)."""
-    if not s or not re.fullmatch(r"\d\d:\d\d", s):
+    if not s or not re.fullmatch(r"\d\d:\d\d", str(s)):
         return None
     t = now.replace(hour=int(s[:2]), minute=int(s[3:]), second=0, microsecond=0)
     if (t - now).total_seconds() > 12 * 3600:
@@ -154,15 +162,17 @@ def is_cancel(x):
     return bool(x.get("isCancelled")) or str(x.get("etd") or x.get("et") or "").lower() == "cancelled"
 
 
-def expected(sched, est, now):
-    """Expected time and delay minutes. Unknown 'Delayed' -> (None, None)."""
+def exp_time(sched, est, now):
+    """Expected time from scheduled + estimate. Unknown 'Delayed' -> sched + 20 min."""
     s = hhmm(sched, now)
-    e = hhmm(est, now) if est else None
+    if s is None:
+        return None
+    e = hhmm(est, now)
     if e:
-        return e, max(0, (e - s).total_seconds() / 60) if s else 0
-    if str(est).lower() in ("on time", "") or est is None:
-        return s, 0
-    return None, None  # "Delayed" / "No report"
+        return e
+    if str(est or "").lower() == "delayed":
+        return s + timedelta(minutes=20)
+    return s
 
 
 def calling_points(svc):
@@ -172,29 +182,68 @@ def calling_points(svc):
     return out
 
 
-def sisters_of(crs):
-    for g in SISTERS:
-        if crs in g:
-            return g - {crs}
-    return set()
+def mins(a, b):
+    return (a - b).total_seconds() / 60
 
 
-def text_of(m):
-    v = m.get("Value") or m.get("value") or m.get("xhtmlMessage") if isinstance(m, dict) else m
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(v or ""))).strip()
+def in_shift(now):
+    """Shifts start SHIFT_START every day; Fri/Sat/Sun shifts run to 07:00, others to 03:00."""
+    if os.environ.get("IGNORE_SHIFT"):
+        return True
+    start = now.replace(hour=int(CFG["SHIFT_START"]), minute=0, second=0, microsecond=0)
+    if now >= start - timedelta(minutes=CFG["PRE_SHIFT_MIN"]):
+        return True
+    yday = (now - timedelta(days=1)).weekday()
+    end_h = CFG["SHIFT_END_WEEKEND"] if yday in WEEKEND_SHIFTS else CFG["SHIFT_END_WEEKDAY"]
+    return now < now.replace(hour=int(end_h), minute=0, second=0, microsecond=0)
 
 
-def multiplier(t):
-    """Crowd / value multiplier for the time of day."""
+def crowd_load(t):
+    """Rough share of seats filled, by time of day."""
+    h, wd = t.hour + t.minute / 60, t.weekday()
+    weekend_night = wd in (4, 5) and (h >= 18) or wd in (5, 6) and h < 4
+    if wd < 5 and (7 <= h < 9.5 or 16.5 <= h < 19):
+        return 0.75, "peak"
+    if weekend_night:
+        return 0.6, "weekend night"
+    if h >= 21.5 or h < 4:
+        return 0.35, "late"
+    if h >= 19:
+        return 0.45, "evening"
+    return (0.5 if wd >= 5 else 0.4), ""
+
+# ---------------------------------------------------------------- passenger decision model
+
+def willingness_to_pay(delay, no_alt, overnight, t, dest):
+    """What a typical group would pay (GBP) to avoid this delay."""
+    if overnight:
+        w = 170
+    elif no_alt:
+        w = 95
+    elif delay < CFG["MIN_DELAY"]:
+        return 0
+    elif delay < 60:
+        w = 15 + (delay - 30) / 30 * 20
+    elif delay < 120:
+        w = 35 + (delay - 60) / 60 * 35
+    else:
+        w = 85
     h = t.hour + t.minute / 60
-    wd = t.weekday() < 5
-    if wd and (7 <= h < 9.5 or 16.5 <= h < 19):
-        return 1.5, "peak"
-    if h >= 21.5 or h < 1:
-        return 1.6, "late - last trains"
-    if t.weekday() >= 4 and (h >= 19 or h < 2):
-        return 1.3, "weekend night"
-    return 1.0, ""
+    if h >= 21.5 or h < 4:
+        w *= 1.35
+    elif t.weekday() < 5 and (7 <= h < 9.5 or 16.5 <= h < 19):
+        w *= 1.15
+    if dest in AIRPORTS:
+        w *= 1.5
+    return w
+
+
+def uber_share(wtp, fare, no_alt, overnight):
+    """Share of stranded passengers to dest who'd book an Uber."""
+    if wtp <= 0:
+        return 0.0
+    cap = 0.45 if overnight else 0.2 if no_alt else 0.15
+    return cap / (1 + math.exp(-(wtp - fare) / (0.2 * fare + 3)))
 
 # ---------------------------------------------------------------- data
 
@@ -204,217 +253,383 @@ def fetch_board(crs):
         raise SystemExit("RDM_API_KEY is not set")
     req = urllib.request.Request(API_URL.format(crs=crs),
                                  headers={"x-apikey": key, "User-Agent": "uber-rail-radar"})
-    with urllib.request.urlopen(req, timeout=25) as r:
-        return json.load(r)
+    if time.time() < BACKOFF["until"]:
+        raise RuntimeError("backing off (rate limited)")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            BACKOFF["until"] = time.time() + 90
+        raise
 
 
-def next_running(boards, at_crs, dest, after, now):
-    """First running train from at_crs (or a sister) that still calls at dest, leaving >= after."""
+BACKOFF = {"until": 0}
+
+
+def text_of(m):
+    v = (m.get("Value") or m.get("value") or m.get("xhtmlMessage")) if isinstance(m, dict) else m
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(v or ""))).strip()
+
+
+def build_index(boards, now):
+    """index[station][dest] -> sorted [(dep, arr, label)]; runs[station] -> [(dep, sid, [(crs, arr)])]"""
+    index, runs = {}, {}
+    for crs, b in boards.items():
+        idx, rl = {}, []
+        for kind, key in (("train", "trainServices"), ("bus", "busServices")):
+            for svc in b.get(key) or []:
+                if is_cancel(svc):
+                    continue
+                dep = exp_time(svc.get("std"), svc.get("etd"), now)
+                if dep is None:
+                    continue
+                sid = svc.get("serviceID") or f"{crs}{svc.get('std')}"
+                stops = []
+                for cp in calling_points(svc):
+                    if is_cancel(cp) or not cp.get("crs"):
+                        continue
+                    arr = exp_time(cp.get("st"), cp.get("et"), now)
+                    if arr is None:
+                        continue
+                    stops.append((cp["crs"], arr))
+                    idx.setdefault(cp["crs"], []).append(
+                        (dep, arr, f"{dep:%H:%M} {'replacement bus' if kind == 'bus' else 'train'}"))
+                if kind == "train":
+                    rl.append((dep, sid, stops))
+        for v in idx.values():
+            v.sort()
+        index[crs], runs[crs] = idx, rl
+    return index, runs
+
+
+def best_alternative(index, runs, at, dest, after, now):
+    """Earliest realistic arrival at dest for someone stranded at "at" from time "after".
+    Returns (arrival, departure, description) or None."""
     best = None
-    for crs, penalty in [(at_crs, 0)] + [(s, SISTER_PENALTY_MIN) for s in sisters_of(at_crs)]:
-        b = boards.get(crs)
-        if not b:
+
+    def consider(arr, dep, desc):
+        nonlocal best
+        if best is None or arr < best[0]:
+            best = (arr, dep, desc)
+
+    origins = [(at, 0)] + [(s, WALK_MIN) for s in sisters_of(at)]
+    for o, walk in origins:
+        if o not in index:
             continue
-        for svc in b.get("trainServices") or []:
-            if is_cancel(svc):
+        t0 = after + timedelta(minutes=walk)
+        where = "" if o == at else f" from {name_of(o)} (walk)"
+        # direct
+        for dep, arr, label in index[o].get(dest, []):
+            if dep >= t0 - timedelta(minutes=1):
+                consider(arr, dep, f"{label}{where}")
+        # one change at a station we also watch
+        for dep, sid, stops in runs.get(o, []):
+            if dep < t0 - timedelta(minutes=1):
                 continue
-            dep, delay = expected(svc.get("std"), svc.get("etd"), now)
-            if dep is None or delay is None or delay >= CFG["BIG_DELAY"]:
-                continue
-            if dep < after - timedelta(minutes=2):
-                continue
-            for cp in calling_points(svc):
-                if cp.get("crs") == dest and not is_cancel(cp):
-                    eff = dep + timedelta(minutes=penalty)
-                    if best is None or eff < best[0]:
-                        best = (eff, dep, crs, svc.get("operator", ""))
-                    break
+            for x, arr_x in stops:
+                if x == dest or x not in index:
+                    continue
+                lst = index[x].get(dest)
+                if not lst:
+                    continue
+                need = arr_x + timedelta(minutes=5)
+                i = bisect_left(lst, (need,))
+                for dep2, arr2, _ in lst[i:i + 4]:
+                    consider(arr2, dep, f"{dep:%H:%M} train{where}, change at {name_of(x)}")
+    # no route to the exact station: train to the nearest reachable station + short local hop
+    if best is None:
+        for o, walk in origins:
+            t0 = after + timedelta(minutes=walk)
+            where = "" if o == at else f" from {name_of(o)} (walk)"
+            for y, lst in index.get(o, {}).items():
+                gap = road_miles(y, dest)
+                if gap is None or gap > 12:
+                    continue
+                for dep, arr, label in lst:
+                    if dep >= t0 - timedelta(minutes=1):
+                        consider(arr + timedelta(minutes=15 + gap * 2.5), dep,
+                                 f"{label}{where} to {name_of(y)} + local taxi/bus")
+                        break
+    # tram
+    if at in TRAM_ORIGINS and dest in TRAM:
+        h = after.hour + after.minute / 60
+        if 6 <= h < 23.75:
+            consider(after + timedelta(minutes=10 + TRAM[dest]), after + timedelta(minutes=10),
+                     "Metrolink tram")
     return best
 
+# ---------------------------------------------------------------- driver location (optional)
 
-def max_miles_for(gap, no_train, t):
-    """How far people will realistically Uber, given how long they'd otherwise wait."""
-    if gap is None:
-        return CFG["MAX_MILES_SHORT"]
-    late = t.hour >= 21 or t.hour < 3
-    if no_train and late:
-        return CFG["MAX_MILES_NIGHT"]          # last train gone: it's Uber, hotel or nothing
-    if gap >= 120 or no_train:
-        return CFG["MAX_MILES_LONG"]
-    if gap <= 60:
-        return CFG["MAX_MILES_SHORT"]
-    f = (gap - 60) / 60                          # 60-120 min: slide between the two
-    return CFG["MAX_MILES_SHORT"] + f * (CFG["MAX_MILES_LONG"] - CFG["MAX_MILES_SHORT"])
+_LOC = {"t": 0, "state": None}
 
 
-def find_opportunities(boards, now):
-    """Returns {location_crs: {...}} of qualifying opportunities."""
+def _parse_point(m):
+    msg = m.get("message", "")
+    try:
+        d = json.loads(msg)
+        if "lat" in d and "lon" in d:
+            return {"lat": float(d["lat"]), "lon": float(d["lon"]),
+                    "t": float(d.get("tst") or m.get("time") or 0),
+                    "vel": float(d["vel"]) if d.get("vel") not in (None, "") else None}
+    except (ValueError, TypeError, AttributeError):
+        mm = re.match(r"\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)", str(msg))
+        if mm:
+            return {"lat": float(mm.group(1)), "lon": float(mm.group(2)),
+                    "t": float(m.get("time") or 0), "vel": None}
+    return None
+
+
+def driver_state_from_points(points, now_ts):
+    """points: oldest->newest. You count as DRIVING until you've been stationary for IDLE_MIN
+    minutes - so red lights, junctions and traffic never trigger an alert."""
+    if not points:
+        return None
+    last = points[-1]
+    age = (now_ts - last["t"]) / 60
+    if age > 120:
+        return None
+    last_moving = None
+    for i, p in enumerate(points):
+        v = p["vel"] or 0
+        if i > 0:
+            q = points[i - 1]
+            dt = (p["t"] - q["t"]) / 3600
+            if 0 < dt < 0.2:
+                v = max(v, haversine((q["lat"], q["lon"]), (p["lat"], p["lon"])) * 1.609 / dt)
+        p["_v"] = v
+        if v >= CFG["DRIVING_KMH"]:
+            last_moving = p["t"]
+    still_for = (now_ts - last_moving) / 60 if last_moving else 999
+    driving = still_for < CFG["IDLE_MIN"]
+    return {"loc": (last["lat"], last["lon"]), "driving": driving, "age": age,
+            "speed": last["_v"], "still_for": still_for}
+
+
+def driver_state():
+    topic = os.environ.get("LOC_TOPIC")
+    if not topic or os.environ.get("DRY_RUN"):
+        return None
+    if time.time() - _LOC["t"] < 90:
+        return _LOC["state"]
+    _LOC["t"] = time.time()
+    try:
+        with urllib.request.urlopen(f"https://ntfy.sh/{topic}/json?poll=1&since=2h", timeout=10) as r:
+            pts = [p for p in (_parse_point(json.loads(l)) for l in r.read().decode().splitlines()
+                               if l.strip()) if p]
+        pts.sort(key=lambda p: p["t"])
+        _LOC["state"] = driver_state_from_points(pts, time.time())
+    except Exception:
+        pass  # keep the last known state on a network blip
+    return _LOC["state"]
+
+
+def watch_list(loc):
+    """Stations to watch: the ones around you + hubs within reach + their walkable neighbours."""
+    if loc is None:
+        return dict(STATIONS)
+    near = []
+    for crs, (la, lo, _) in COORDS.items():
+        d = drive_minutes(loc, crs)
+        if d <= CFG["MAX_DRIVE"] + 5:
+            near.append((-BIG.get(crs, 1) - (3 if crs in HUBS else 0), d, crs))
+    near.sort()
+    out = {c: "near you" for _, _, c in near[:int(CFG["NEAR_STATIONS"])]}
+    for h in sorted(HUBS, key=lambda c: drive_minutes(loc, c)):
+        if drive_minutes(loc, h) <= 45:
+            out.setdefault(h, "hub")
+    for c in list(out):
+        for s2 in sisters_of(c):
+            out.setdefault(s2, "nearby")
+    return dict(list(out.items())[:int(CFG["MAX_WATCH"])])
+
+
+def drive_minutes(frm, crs):
+    if crs not in COORDS:
+        return 99
+    miles = haversine(frm, COORDS[crs][:2]) * CFG["ROAD_FACTOR"]
+    town = min(miles, 4.0)                      # first few miles through town
+    return 4 + town / CFG["CITY_MPH"] * 60 + max(0.0, miles - 4) / 50 * 60
+
+# ---------------------------------------------------------------- core
+
+def find_opportunities(boards, now, driver_loc=None):
     lo = now - timedelta(minutes=CFG["LOOKBACK_MIN"])
     hi = now + timedelta(minutes=CFG["LOOKAHEAD_MIN"])
-    opps = {}
+    index, runs = build_index(boards, now)
+    board_end = now + timedelta(minutes=120)
+    locs, seen = {}, set()
 
     for station, board in boards.items():
         notices = [text_of(m) for m in board.get("nrccMessages") or []]
-        bus_dests = {cp.get("crs") for svc in board.get("busServices") or []
-                     for cp in calling_points(svc)}
+        bus_dests = {cp.get("crs") for s in board.get("busServices") or [] for cp in calling_points(s)}
         for svc in board.get("trainServices") or []:
             cps = calling_points(svc)
             if not cps:
                 continue
             whole = is_cancel(svc)
-            dep, delay = expected(svc.get("std"), svc.get("etd"), now)
-            big_delay = not whole and delay is not None and delay >= CFG["BIG_DELAY"]
-
-            if whole or big_delay:
-                loc, loc_time, stranded = station, hhmm(svc.get("std"), now), cps
-                kind = "CANCELLED" if whole else f"+{int(delay)} min LATE"
+            dep = exp_time(svc.get("std"), svc.get("etd"), now)
+            sched = hhmm(svc.get("std"), now)
+            delay = mins(dep, sched) if (dep and sched) else 0
+            if whole or delay >= CFG["MIN_DELAY"]:
+                loc, loc_t, stranded = station, sched, [cp for cp in cps]
+                kind = "CANCELLED" if whole else f"+{int(delay)} min late"
             else:
-                # partial cancellation: find first cancelled calling point
                 idx = next((i for i, cp in enumerate(cps) if is_cancel(cp)), None)
                 if idx is None:
                     continue
                 if idx == 0:
-                    loc, loc_time = station, hhmm(svc.get("std"), now)
+                    loc, loc_t = station, sched
                 else:
-                    prev = cps[idx - 1]
-                    loc, loc_time = prev.get("crs"), hhmm(prev.get("st"), now)
+                    loc, loc_t = cps[idx - 1].get("crs"), hhmm(cps[idx - 1].get("st"), now)
                 stranded = [cp for cp in cps[idx:] if is_cancel(cp)]
-                kind = f"TERMINATES at {name_of(loc)}" if idx else "CANCELLED"
-            if not loc or not loc_time or not (lo <= loc_time <= hi):
+                kind = f"terminates at {name_of(loc)}" if idx else "CANCELLED"
+            if not loc or not loc_t or not (lo <= loc_t <= hi):
                 continue
 
+            coaches = svc.get("length") or 4
+            try:
+                coaches = max(1, min(12, int(coaches)))
+            except (TypeError, ValueError):
+                coaches = 4
+            load, load_lbl = crowd_load(loc_t)
+            pax = coaches * 65 * load
+            wsum = sum(BIG.get(cp.get("crs"), 1) for cp in cps) or 1
+            after = max(now, loc_t)
+            sid = svc.get("serviceID") or f"{station}{svc.get('std')}"
             reason = svc.get("cancelReason") or svc.get("delayReason") or ""
-            after = max(now, loc_time)
-            board_end = now + timedelta(minutes=120)  # boards are requested 2 h ahead
-            mult, mult_label = multiplier(loc_time)
-            hits = []
+
             for cp in stranded:
                 d = cp.get("crs")
-                if not d or d == loc:
+                if not d or d == loc or (sid, loc, d) in seen:
                     continue
+                seen.add((sid, loc, d))
                 miles = road_miles(loc, d)
-                if miles is None:
+                if miles is None or miles > CFG["MAX_MILES"]:
                     continue
-                fare, mins = est_fare(miles)
+                fare = est_fare(miles)
                 if fare < CFG["MIN_FARE"]:
                     continue
-                no_train = False
-                if loc in boards:
-                    alt = next_running(boards, loc, d, after, now)
-                    if alt:
-                        gap = (alt[0] - after).total_seconds() / 60
-                        alt_txt = f"next train {alt[1]:%H:%M}" + (
-                            f" from {name_of(alt[2])}" if alt[2] != loc else "")
-                    else:
-                        no_train = True
-                        gap = max(CFG["MIN_GAP"], (board_end - after).total_seconds() / 60)
-                        alt_txt = ("LAST TRAIN GONE" if loc_time.hour >= 21 or loc_time.hour < 3
-                                   else f"no train before {board_end:%H:%M}")
+                planned = hhmm(cp.get("st"), now) or (loc_t + timedelta(minutes=miles * 1.2))
+                alt = best_alternative(index, runs, loc, d, after, now) if loc in index else "unknown"
+                if alt == "unknown":
+                    # stranded at a station we don't watch: be conservative
+                    late, no_alt, overnight, window = 60.0, False, False, 40
+                    alt_desc = "check live board"
+                elif alt:
+                    alt_arr, alt_dep, alt_desc = alt
+                    late = max(0.0, mins(alt_arr, planned))
+                    no_alt = overnight = False
+                    window = min(max(mins(alt_dep, now), 15), 50)
                 else:
-                    gap, alt_txt = None, "next train unknown"
-                if gap is not None and gap < CFG["MIN_GAP"]:
+                    no_alt = True
+                    late = max(60.0, mins(board_end, planned))
+                    overnight = loc_t.hour >= 21 or loc_t.hour < 4
+                    alt_desc = "no way there tonight" if overnight else f"no train before {board_end:%H:%M}"
+                    window = 60
+                wtp = willingness_to_pay(late, no_alt, overnight, loc_t, d)
+                share = uber_share(wtp, fare, no_alt, overnight)
+                if d in bus_dests and loc == station:
+                    share *= 0.6
+                if overnight:
+                    share *= 0.8  # train companies sometimes arrange taxis for last trains
+                riders = pax * BIG.get(d, 1) / wsum * share / 1.6  # groups of ~1.6
+                if riders < 0.3:
                     continue
-                if gap is None and fare < CFG["MIN_FARE"] * 1.3:
-                    continue  # only alert unknown-gap cases if clearly valuable
-                if miles > max_miles_for(gap, no_train, loc_time):
-                    continue
-                bus = d in bus_dests
-                score = (fare * mult * (0.6 if bus else 1.0) *
-                         (1 + min((gap or 60), 120) / 120) * (1.3 if no_train else 1.0))
-                hits.append({
-                    "dest": d, "name": cp.get("locationName") or name_of(d),
-                    "fare": fare, "miles": miles, "drive_min": mins,
-                    "gap": gap, "alt": alt_txt, "bus": bus, "score": score,
-                    "no_train": no_train,
-                })
-            if not hits:
-                continue
-            hits.sort(key=lambda h: -h["fare"])
-            o = opps.setdefault(loc, {"loc": loc, "services": [], "notices": set(),
-                                      "score": 0, "major": False})
-            sid = svc.get("serviceID") or f"{svc.get('std')}-{svc.get('operator')}"
-            if any(s["id"] == sid for s in o["services"]):
-                continue
-            o["services"].append({
-                "id": sid, "time": loc_time, "kind": kind, "reason": reason,
-                "operator": svc.get("operator", ""),
-                "to": (svc.get("destination") or [{}])[0].get("locationName", "?"),
-                "hits": hits, "mult": mult_label,
-            })
-            o["score"] += sum(h["score"] for h in hits)
-            if loc == station:
-                o["notices"].update(n for n in notices if n)
-        # flag major incidents
-    for loc, o in opps.items():
-        if any(MAJOR_WORDS.search(n) for n in o["notices"]) or len(o["services"]) >= 3:
-            o["major"] = True
-            o["score"] *= 1.5
-    return opps
+                o = locs.setdefault(loc, {"loc": loc, "dests": {}, "services": {}, "notices": set()})
+                e = o["dests"].setdefault(d, {"crs": d, "name": cp.get("locationName") or name_of(d),
+                                              "fare": fare, "miles": miles, "riders": 0, "late": 0,
+                                              "alt": alt_desc, "window": 0, "no_alt": False,
+                                              "overnight": False})
+                e["riders"] += riders
+                if late >= e["late"]:
+                    e["late"], e["alt"] = late, alt_desc
+                e["window"] = max(e["window"], window)
+                e["no_alt"] |= no_alt
+                e["overnight"] |= overnight
+                o["services"][sid] = {"time": loc_t, "kind": kind, "reason": reason,
+                                      "op": svc.get("operator", ""), "load": load_lbl,
+                                      "to": (svc.get("destination") or [{}])[0].get("locationName", "?")}
+                if loc == station:
+                    o["notices"].update(n for n in notices if n)
+
+    # ---- score each pickup point
+    me = driver_loc or BASE_LOC
+    out = []
+    for loc, o in locs.items():
+        comp = COMPETITION.get(loc, 1.0)
+        dests = sorted(o["dests"].values(), key=lambda e: -e["riders"] * e["fare"])
+        groups = sum(e["riders"] for e in dests) * comp
+        value = sum(e["riders"] * e["fare"] for e in dests) * comp
+        window = max(e["window"] for e in dests)
+        drive = drive_minutes(me, loc)
+        o.update(groups=groups, value=value, window=window, drive=drive, dests=dests,
+                 live_loc=driver_loc is not None,
+                 score=max(1, min(10, round(2 + 2 * math.log2(max(value, 23) / 45)))))
+        o["major"] = any(re.search(r"blocked|major disruption|severe|no trains|until the end of the day",
+                                   n, re.I) for n in o["notices"])
+        if groups < CFG["MIN_GROUPS"] or value < CFG["MIN_VALUE"]:
+            o["skip"] = f"too small ({groups:.1f} jobs, £{value:.0f})"
+        elif drive > CFG["MAX_DRIVE"] or drive > window - 15:
+            o["skip"] = f"too far ({drive:.0f} min drive, demand lasts ~{window:.0f} min)"
+        out.append(o)
+    return out
 
 # ---------------------------------------------------------------- alerts
 
 def format_alert(o):
     loc = o["loc"]
-    best = max(h["fare"] for s in o["services"] for h in s["hits"])
-    n = len(o["services"])
-    title = (f"{'🔥 MAJOR - ' if o['major'] else ''}Up to ~£{best:.0f} | {name_of(loc)}"
-             f" | {n} train{'s' if n > 1 else ''} hit")
+    where = f"{o['drive']:.0f} min from you" if o["live_loc"] else f"~{o['drive']:.0f} min from Piccadilly"
+    title = (f"{'🔥 ' if o['major'] or o['score'] >= 8 else ''}{o['score']}/10 · {name_of(loc)} · "
+             f"~{o['groups']:.0f} likely bookings ~£{o['value']:.0f} · {where}")
     lines = []
-    for s in sorted(o["services"], key=lambda s: s["time"]):
-        head = f"{s['time']:%H:%M} to {s['to']} {s['kind']}"
-        if s["operator"]:
-            head += f" ({s['operator']})"
-        lines.append(head)
+    for s in sorted(o["services"].values(), key=lambda s: s["time"])[:4]:
+        line = f"{s['time']:%H:%M} to {s['to']} {s['kind']}"
+        if s["op"]:
+            line += f" ({s['op']})"
         if s["reason"]:
-            lines.append(f"  why: {s['reason'][:90]}")
-        for h in s["hits"][:5]:
-            gap = ("2h+ wait" if h["no_train"] else
-                   f"{h['gap']:.0f} min wait" if h["gap"] is not None else "wait unknown")
-            extra = " · replacement bus" if h["bus"] else ""
-            lines.append(f"  → {h['name']} ~£{h['fare']:.0f} ({h['miles']:.0f} mi) · {gap}, "
-                         f"{h['alt']}{extra}")
-        if s["mult"]:
-            lines.append(f"  ⏰ {s['mult']}")
-    for nt in list(o["notices"])[:2]:
-        lines.append(f"ℹ {nt[:160]}")
+            line += f" - {s['reason'][:70]}"
+        lines.append(line)
+    lines.append("")
+    for e in o["dests"][:5]:
+        late = "no way there tonight" if e["overnight"] else (
+            "no train for 2h+" if e["no_alt"] else f"+{e['late']:.0f} min late via {e['alt']}")
+        lines.append(f"→ {e['name']} ~£{e['fare']:.0f} · {late} · ~{e['riders'] * COMPETITION.get(loc, 1):.1f} bookings")
+    tags = [s["load"] for s in o["services"].values() if s["load"]]
+    lines.append(f"\nDemand lasts ~{o['window']:.0f} min" + (f" · {tags[0]}" if tags else ""))
+    for n in list(o["notices"])[:1]:
+        lines.append(f"ℹ {n[:150]}")
     return title, "\n".join(lines)
 
 
 def maps_link(crs):
-    if crs in COORDS:
-        la, lo, _ = COORDS[crs]
-        return f"https://www.google.com/maps/dir/?api=1&destination={la},{lo}"
-    return "https://www.nationalrail.co.uk/"
+    la, lo, _ = COORDS.get(crs, (53.4774, -2.2309, ""))
+    return f"https://www.google.com/maps/dir/?api=1&destination={la},{lo}"
 
 
-def push(o, title, body):
+def push(o, title, body, alert_id):
+    prio = 5 if o["score"] >= 8 or o["major"] else 4
     if os.environ.get("DRY_RUN"):
-        print(f"\n=== PUSH (priority {5 if o['major'] or o['score'] > 150 else 4}) ===\n{title}\n{body}\n")
+        print(f"\n=== PUSH (priority {prio}) ===\n{title}\n{body}\n")
         return
     topic = os.environ.get("NTFY_TOPIC")
-    if topic:
-        payload = {
-            "topic": topic, "title": title, "message": body,
-            "priority": 5 if o["major"] or o["score"] > 150 else 4,
-            "tags": ["rotating_light" if o["major"] else "taxi"],
-            "click": maps_link(o["loc"]),
-            "actions": [
-                {"action": "view", "label": "Navigate", "url": maps_link(o["loc"])},
-                {"action": "view", "label": "Live board",
-                 "url": f"https://www.nationalrail.co.uk/live-trains/departures/{o['loc']}/"},
-            ],
-        }
-        req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(payload).encode(),
-                                     headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=15).read()
-    if os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASS"):
-        msg = MIMEText(body + f"\n\nNavigate: {maps_link(o['loc'])}", "plain", "utf-8")
-        msg["Subject"] = title
-        msg["From"] = os.environ["GMAIL_USER"]
-        msg["To"] = os.environ.get("ALERT_TO", os.environ["GMAIL_USER"])
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as s:
-            s.login(os.environ["GMAIL_USER"], os.environ["GMAIL_APP_PASS"])
-            s.send_message(msg)
+    if not topic:
+        return
+    fb = f"https://ntfy.sh/{topic}-feedback"
+    payload = {
+        "topic": topic, "title": title, "message": body, "priority": prio,
+        "tags": ["rotating_light" if prio == 5 else "taxi"], "click": maps_link(o["loc"]),
+        "actions": [
+            {"action": "view", "label": "Navigate", "url": maps_link(o["loc"])},
+            {"action": "http", "label": "👍 Worth it", "url": fb, "method": "POST",
+             "body": f"up {alert_id}", "clear": True},
+            {"action": "http", "label": "👎 Waste", "url": fb, "method": "POST",
+             "body": f"down {alert_id}", "clear": True},
+        ],
+    }
+    req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=15).read()
 
 # ---------------------------------------------------------------- state
 
@@ -424,9 +639,12 @@ STATE_FILE = os.path.join(HERE, "state.json")
 def load_state():
     try:
         with open(STATE_FILE) as f:
-            return json.load(f)
+            s = json.load(f)
+        if isinstance(s, dict) and "locs" in s:
+            return s
     except (OSError, ValueError):
-        return {}
+        pass
+    return {"locs": {}, "alerts": [], "feedback": {}, "fb_since": 0}
 
 
 def save_state(state):
@@ -435,79 +653,115 @@ def save_state(state):
 
 
 def should_alert(o, state, now):
-    """Alert if something new appeared, it got upgraded to major, or it's been a while."""
-    keys = sorted(f"{s['id']}>{h['dest']}" for s in o["services"] for h in s["hits"])
-    prev = state.get(o["loc"])
+    prev = state["locs"].get(o["loc"])
+    keys = sorted(e["crs"] for e in o["dests"] if e["riders"] >= 1)
     if prev:
-        new = set(keys) - set(prev["keys"])
-        upgraded = o["major"] and not prev.get("major")
         age = (now.timestamp() - prev["ts"]) / 60
-        if not new and not upgraded and age < CFG["REALERT_MIN"]:
+        bigger = o["value"] >= 1.5 * prev["value"] or o["score"] >= prev["score"] + 2
+        new = set(keys) - set(prev["keys"])
+        if age < CFG["REALERT_MIN"] and not bigger and not (new and o["value"] >= 1.2 * prev["value"]):
             return False
-        if not new and not upgraded:
-            keys = sorted(set(keys) | set(prev["keys"]))
-    state[o["loc"]] = {"keys": keys, "ts": now.timestamp(), "major": o["major"]}
+    state["locs"][o["loc"]] = {"ts": now.timestamp(), "value": o["value"], "score": o["score"],
+                               "keys": keys}
     return True
+
+
+def poll_feedback(state):
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic or os.environ.get("DRY_RUN") or time.time() - state.get("_fb_checked", 0) < 300:
+        return
+    state["_fb_checked"] = time.time()
+    try:
+        since = int(state.get("fb_since") or (time.time() - 86400))
+        with urllib.request.urlopen(f"https://ntfy.sh/{topic}-feedback/json?poll=1&since={since}",
+                                    timeout=10) as r:
+            for l in r.read().decode().splitlines():
+                m = json.loads(l) if l.strip() else {}
+                if m.get("event") == "message":
+                    parts = m.get("message", "").split()
+                    if len(parts) == 2:
+                        state["feedback"][parts[1]] = parts[0]
+                    state["fb_since"] = max(state.get("fb_since", 0), int(m.get("time", 0)) + 1)
+    except Exception:
+        pass
 
 # ---------------------------------------------------------------- main
 
-# Big stations with long-distance trains are checked most often.
-HUBS = {"MAN", "MCV", "MIA", "SPT", "LIV", "LPY", "WBQ", "CRE", "PRE", "SOT", "CTR"}
-HOT = set()   # stations with live disruption - checked every POLL_HOT seconds
+HOT = set()
 
 
-def run_once(fetch=fetch_board, now=None, state=None, cache=None):
+def run_once(fetch=fetch_board, now=None, state=None, cache=None, driver=None):
     now = now or datetime.now(UK)
     own_state = state is None
     state = load_state() if own_state else state
+    drv = driver if driver is not None else driver_state()
+    loc = drv["loc"] if drv else None
+    stations = watch_list(loc)
     boards, errors = {}, []
-    stale = cache is None
-    for crs in STATIONS:
-        if not stale:
-            age = time.time() - cache.get(crs, (0, None))[0]
-            every = (CFG["POLL_HOT"] if crs in HOT else
-                     CFG["POLL_HUBS"] if crs in HUBS else CFG["POLL_OTHERS"])
-            if age < every - 5 and cache[crs][1] is not None:
+    for crs, why in stations.items():
+        if cache is not None and crs in cache:
+            age = time.time() - cache[crs][0]
+            every = (CFG["POLL_HOT"] if crs in HOT else CFG["POLL_HUBS"] if crs in HUBS
+                     else CFG["POLL_NEAR"] if why in ("near you", "nearby") else CFG["POLL_OTHERS"])
+            if age < every - 5:
                 boards[crs] = cache[crs][1]
                 continue
         try:
             boards[crs] = fetch(crs)
             if cache is not None:
                 cache[crs] = (time.time(), boards[crs])
-        except Exception as e:  # keep going if one station fails
+        except Exception as e:
             errors.append(f"{crs}: {e}")
             if cache and crs in cache:
                 boards[crs] = cache[crs][1]
         time.sleep(0 if os.environ.get("DRY_RUN") else 0.15)
+    if cache is not None:  # forget stations we no longer watch
+        for c in [c for c in cache if c not in stations]:
+            del cache[c]
 
-    opps = find_opportunities(boards, now)
-    # anything with a cancellation becomes "hot" (plus its sister stations)
+    opps = find_opportunities(boards, now, loc)
     HOT.clear()
     for crs, b in boards.items():
         if any(is_cancel(sv) or any(is_cancel(c) for c in calling_points(sv))
                for sv in b.get("trainServices") or []):
             HOT.add(crs)
-            HOT.update(sisters_of(crs))
-    sent = 0
-    for o in sorted(opps.values(), key=lambda o: -o["score"]):
+            HOT.update(sisters_of(crs) & set(stations))
+
+    driving = bool(drv and drv["driving"])
+    sent = held = 0
+    for o in sorted(opps, key=lambda o: -o["value"]):
+        if o.get("skip"):
+            print(f"  skip {o['loc']}: {o['skip']}")
+            continue
+        if driving:
+            held += 1          # re-checked from wherever you stop
+            continue
         if should_alert(o, state, now):
+            alert_id = f"{o['loc']}-{int(now.timestamp())}"
             title, body = format_alert(o)
             try:
-                push(o, title, body)
+                push(o, title, body, alert_id)
                 sent += 1
+                state["alerts"] = (state.get("alerts", []) + [{
+                    "id": alert_id, "loc": o["loc"], "score": o["score"],
+                    "jobs": round(o["groups"], 1), "value": round(o["value"]),
+                    "drive": round(o["drive"])}])[-300:]
             except Exception as e:
                 errors.append(f"push failed: {e}")
-    # forget old entries
-    for k in [k for k, v in state.items() if now.timestamp() - v["ts"] > 6 * 3600]:
-        del state[k]
+    for k in [k for k, v in state["locs"].items() if now.timestamp() - v["ts"] > 6 * 3600]:
+        del state["locs"][k]
+    poll_feedback(state)
     if own_state:
         save_state(state)
-    print(f"{now:%a %H:%M:%S} checked {len(boards)}/{len(STATIONS)} stations, "
-          f"{len(opps)} opportunity location(s), {sent} alert(s) sent")
+    mode = ("no live location" if not drv else
+            f"DRIVING {drv['speed']:.0f} km/h - holding {held}" if driving else
+            f"idle {min(drv.get('still_for', 0), 999):.0f} min, location {drv['age']:.0f} min old")
+    print(f"{now:%a %H:%M:%S} watched {len(boards)} stations, {len(opps)} disrupted point(s), "
+          f"{sent} alert(s) sent [{mode}]")
     if errors:
-        print("  errors: " + "; ".join(errors[:8]))
+        print("  errors: " + "; ".join(errors[:6]))
     hc = os.environ.get("HEALTHCHECK_URL")
-    if hc and not os.environ.get("DRY_RUN") and len(errors) < len(STATIONS):
+    if hc and not os.environ.get("DRY_RUN") and len(errors) < len(stations):
         try:
             urllib.request.urlopen(hc, timeout=10).read()
         except Exception:
@@ -517,16 +771,17 @@ def run_once(fetch=fetch_board, now=None, state=None, cache=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--loop", action="store_true",
-                    help="run forever with adaptive polling (hot 30s / hubs 60s / others 180s)")
+    ap.add_argument("--loop", action="store_true", help="keep checking until the shift ends")
     a = ap.parse_args()
+    if not in_shift(datetime.now(UK)):
+        print(f"{datetime.now(UK):%a %H:%M} outside shift hours - not scanning")
+        return
     if not a.loop:
         run_once()
         return
     cache, state = {}, load_state()
-    print(f"Radar running: {len(STATIONS)} stations, hubs every {CFG['POLL_HUBS']:.0f}s, "
-          f"others every {CFG['POLL_OTHERS']:.0f}s, disrupted every {CFG['POLL_HOT']:.0f}s")
-    while True:
+    print("Radar v4 running: follows your location, holds alerts while you drive")
+    while in_shift(datetime.now(UK)):
         started = time.time()
         try:
             run_once(state=state, cache=cache)
@@ -535,6 +790,7 @@ def main():
             print(f"run failed: {e}", file=sys.stderr)
         sys.stdout.flush()
         time.sleep(max(5, CFG["POLL_HOT"] - (time.time() - started)))
+    print("Shift over - radar stopping")
 
 
 if __name__ == "__main__":

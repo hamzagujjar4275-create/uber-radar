@@ -1,0 +1,21 @@
+name: Send test alert
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Push a test notification to your phone
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          curl -sS -f \
+            -H "Title: Uber Rail Radar - TEST" \
+            -H "Priority: 4" \
+            -H "Tags: taxi,white_check_mark" \
+            -d "Test alert from GitHub. If you can see this, real disruption alerts will reach your phone the same way." \
+            "https://ntfy.sh/$NTFY_TOPIC"
+          echo "Test alert sent"

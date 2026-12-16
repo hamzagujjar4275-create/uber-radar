@@ -1,7 +1,7 @@
 {
- "_fb_checked": 1797452684.7921264,
+ "_fb_checked": 1797454618.9222045,
  "_hello": "2026-12-16",
- "_watch_sig": "ABY,ADK,BLV,BNA,DGT,LVM,MAN,MAU,MCO,MCV,MIA,MUF,SFD,SPT,TRA,WAC,WBQ",
+ "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
   {
    "drive": 17,
@@ -37,8 +37,8 @@
    "told": false
   },
   "location": {
-   "bad": 76,
-   "detail": "last update 91 min ago",
+   "bad": 132,
+   "detail": "no location in the last 2 h",
    "told": true
   },
   "rail": {

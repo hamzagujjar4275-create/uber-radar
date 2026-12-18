@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1797625817.6340446,
+ "_fb_checked": 1797628168.8848946,
  "_hello": "2026-12-18",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -146,6 +146,14 @@
    "loc": "SPT",
    "score": 10,
    "value": 1852
+  },
+  {
+   "drive": 2,
+   "id": "MAN-1797626572",
+   "jobs": 11.2,
+   "loc": "MAN",
+   "score": 10,
+   "value": 1142
   }
  ],
  "fb_since": 0,
@@ -157,7 +165,7 @@
    "told": false
   },
   "location": {
-   "bad": 2583,
+   "bad": 2639,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -180,13 +188,19 @@
  "locs": {
   "MAN": {
    "keys": [
-    "LIV",
-    "LPY",
-    "WAC"
+    "ALP",
+    "CWE",
+    "DON",
+    "DOR",
+    "HFS",
+    "KKS",
+    "MHS",
+    "SHF",
+    "TNS"
    ],
-   "score": 7,
-   "ts": 1797620725.778918,
-   "value": 239.04850246978816
+   "score": 10,
+   "ts": 1797626572.767533,
+   "value": 1141.7912691536153
   },
   "MCO": {
    "keys": [

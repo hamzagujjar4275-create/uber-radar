@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1797623573.327695,
+ "_fb_checked": 1797625817.6340446,
  "_hello": "2026-12-18",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -122,6 +122,30 @@
    "loc": "MCV",
    "score": 10,
    "value": 660
+  },
+  {
+   "drive": 4,
+   "id": "MCO-1797624428",
+   "jobs": 15.2,
+   "loc": "MCO",
+   "score": 10,
+   "value": 1879
+  },
+  {
+   "drive": 4,
+   "id": "MCO-1797624548",
+   "jobs": 22.0,
+   "loc": "MCO",
+   "score": 10,
+   "value": 2730
+  },
+  {
+   "drive": 17,
+   "id": "SPT-1797625748",
+   "jobs": 18.9,
+   "loc": "SPT",
+   "score": 10,
+   "value": 1852
   }
  ],
  "fb_since": 0,
@@ -133,7 +157,7 @@
    "told": false
   },
   "location": {
-   "bad": 2527,
+   "bad": 2583,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -164,6 +188,24 @@
    "ts": 1797620725.778918,
    "value": 239.04850246978816
   },
+  "MCO": {
+   "keys": [
+    "ALP",
+    "BTB",
+    "CLE",
+    "CWE",
+    "GMB",
+    "HAB",
+    "HFS",
+    "KKS",
+    "MHS",
+    "SCU",
+    "TNS"
+   ],
+   "score": 10,
+   "ts": 1797624548.418895,
+   "value": 2730.476891790949
+  },
   "MCV": {
    "keys": [
     "LIV",
@@ -183,11 +225,20 @@
   },
   "SPT": {
    "keys": [
-    "SOT"
+    "ALP",
+    "CWE",
+    "DON",
+    "DOR",
+    "HFS",
+    "KKS",
+    "MHS",
+    "SCU",
+    "SHF",
+    "TNS"
    ],
-   "score": 7,
-   "ts": 1797619165.770592,
-   "value": 256.05593428191384
+   "score": 10,
+   "ts": 1797625748.426229,
+   "value": 1851.9040792324256
   }
  }
 }

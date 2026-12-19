@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1797719477.9459953,
+ "_fb_checked": 1797721475.9566817,
  "_hello": "2026-12-19",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -272,12 +272,12 @@
  "feedback": {},
  "health": {
   "alerts": {
-   "bad": 0,
-   "detail": "",
-   "told": false
+   "bad": 3,
+   "detail": "ntfy unreachable after 3 tries: HTTP Error 429: Too Many Requests; ntfy unreachable after 3 tries: HTTP Error 429: Too Many Requests",
+   "told": true
   },
   "location": {
-   "bad": 4151,
+   "bad": 4204,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -298,19 +298,6 @@
   }
  },
  "locs": {
-  "MAN": {
-   "keys": [
-    "BHM",
-    "CFD",
-    "MAC",
-    "SOT",
-    "STA",
-    "WVH"
-   ],
-   "score": 10,
-   "ts": 1797713441.357679,
-   "value": 1543.0881193297146
-  },
   "MCO": {
    "keys": [
     "ALF",
@@ -342,22 +329,6 @@
    "score": 10,
    "ts": 1797716259.662465,
    "value": 635.6058540291561
-  },
-  "SPT": {
-   "keys": [
-    "ALF",
-    "BHM",
-    "CHD",
-    "ILN",
-    "NOT",
-    "SHF",
-    "SOT",
-    "STA",
-    "WVH"
-   ],
-   "score": 10,
-   "ts": 1797713591.358562,
-   "value": 5264.415291288044
   }
  }
 }

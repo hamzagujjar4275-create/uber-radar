@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1797721475.9566817,
+ "_fb_checked": 1797723057.5134616,
  "_hello": "2026-12-19",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -266,18 +266,42 @@
    "loc": "MCV",
    "score": 10,
    "value": 636
+  },
+  {
+   "drive": 17,
+   "id": "SPT-1797721608",
+   "jobs": 11.4,
+   "loc": "SPT",
+   "score": 10,
+   "value": 695
+  },
+  {
+   "drive": 2,
+   "id": "MAN-1797721608",
+   "jobs": 6.7,
+   "loc": "MAN",
+   "score": 8,
+   "value": 414
+  },
+  {
+   "drive": 2,
+   "id": "MAN-1797722058",
+   "jobs": 19.3,
+   "loc": "MAN",
+   "score": 10,
+   "value": 1290
   }
  ],
  "fb_since": 0,
  "feedback": {},
  "health": {
   "alerts": {
-   "bad": 3,
-   "detail": "ntfy unreachable after 3 tries: HTTP Error 429: Too Many Requests; ntfy unreachable after 3 tries: HTTP Error 429: Too Many Requests",
-   "told": true
+   "bad": 0,
+   "detail": "",
+   "told": false
   },
   "location": {
-   "bad": 4204,
+   "bad": 4260,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -298,6 +322,18 @@
   }
  },
  "locs": {
+  "MAN": {
+   "keys": [
+    "CTR",
+    "CUD",
+    "DLM",
+    "MLD",
+    "SHF"
+   ],
+   "score": 10,
+   "ts": 1797722058.481424,
+   "value": 1289.5622982872037
+  },
   "MCO": {
    "keys": [
     "ALF",
@@ -329,6 +365,17 @@
    "score": 10,
    "ts": 1797716259.662465,
    "value": 635.6058540291561
+  },
+  "SPT": {
+   "keys": [
+    "CTR",
+    "CUD",
+    "DLM",
+    "MLD"
+   ],
+   "score": 10,
+   "ts": 1797721608.478929,
+   "value": 695.1114172505498
   }
  }
 }

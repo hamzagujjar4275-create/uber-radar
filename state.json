@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1797736790.3318417,
+ "_fb_checked": 1797738916.2431138,
  "_hello": "2026-12-19",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -301,7 +301,7 @@
    "told": false
   },
   "location": {
-   "bad": 4540,
+   "bad": 4596,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -333,38 +333,6 @@
    "score": 10,
    "ts": 1797722058.481424,
    "value": 1289.5622982872037
-  },
-  "MCO": {
-   "keys": [
-    "ALF",
-    "ARN",
-    "BIF",
-    "BUH",
-    "CAK",
-    "CNF",
-    "DLT",
-    "GOS",
-    "HUL",
-    "KBK",
-    "LAN",
-    "ROO",
-    "SBY",
-    "SVR",
-    "ULV"
-   ],
-   "score": 10,
-   "ts": 1797716259.662465,
-   "value": 3336.9590660669037
-  },
-  "MCV": {
-   "keys": [
-    "BUH",
-    "HUL",
-    "SBY"
-   ],
-   "score": 10,
-   "ts": 1797716259.662465,
-   "value": 635.6058540291561
   },
   "SPT": {
    "keys": [

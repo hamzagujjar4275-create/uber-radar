@@ -1,6 +1,6 @@
 {
- "_fb_checked": 1797994778.0593803,
- "_hello": "2026-12-22",
+ "_fb_checked": 1798029027.7529054,
+ "_hello": "2026-12-23",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
   {
@@ -394,6 +394,14 @@
    "loc": "SPT",
    "score": 8,
    "value": 418
+  },
+  {
+   "drive": 17,
+   "id": "SPT-1798027398",
+   "jobs": 5.5,
+   "loc": "SPT",
+   "score": 8,
+   "value": 360
   }
  ],
  "fb_since": 0,
@@ -405,7 +413,7 @@
    "told": false
   },
   "location": {
-   "bad": 8360,
+   "bad": 8416,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -426,25 +434,13 @@
   }
  },
  "locs": {
-  "MAN": {
-   "keys": [
-    "KDG",
-    "SOT"
-   ],
-   "score": 7,
-   "ts": 1797973656.375404,
-   "value": 275.90633317429973
-  },
   "SPT": {
    "keys": [
-    "CTR",
-    "CUD",
-    "DLM",
-    "MLD"
+    "SOT"
    ],
    "score": 8,
-   "ts": 1797974346.379353,
-   "value": 418.2782883938048
+   "ts": 1798027398.458324,
+   "value": 360.2846392273634
   }
  }
 }

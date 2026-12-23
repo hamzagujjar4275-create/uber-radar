@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798053766.6753094,
+ "_fb_checked": 1798056340.9076939,
  "_hello": "2026-12-23",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -426,6 +426,22 @@
    "loc": "MCV",
    "score": 9,
    "value": 531
+  },
+  {
+   "drive": 17,
+   "id": "SPT-1798055161",
+   "jobs": 6.1,
+   "loc": "SPT",
+   "score": 8,
+   "value": 397
+  },
+  {
+   "drive": 17,
+   "id": "SPT-1798055401",
+   "jobs": 11.0,
+   "loc": "SPT",
+   "score": 10,
+   "value": 695
   }
  ],
  "fb_since": 0,
@@ -437,7 +453,7 @@
    "told": false
   },
   "location": {
-   "bad": 8864,
+   "bad": 8920,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -468,12 +484,16 @@
   },
   "SPT": {
    "keys": [
-    "CRE",
-    "DVH"
+    "DOR",
+    "LIV",
+    "LPY",
+    "MHS",
+    "SHF",
+    "WAC"
    ],
-   "score": 6,
-   "ts": 1798050656.389954,
-   "value": 208.29810218141117
+   "score": 10,
+   "ts": 1798055401.289062,
+   "value": 694.6431907531276
   }
  }
 }

@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798144151.0457547,
+ "_fb_checked": 1798146818.042618,
  "_hello": "2026-12-24",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -525,7 +525,7 @@
    "told": false
   },
   "location": {
-   "bad": 10040,
+   "bad": 10096,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -545,16 +545,5 @@
    "told": false
   }
  },
- "locs": {
-  "MCO": {
-   "keys": [
-    "LPY",
-    "SHF",
-    "WAC"
-   ],
-   "score": 8,
-   "ts": 1798125065.289047,
-   "value": 407.5608103931218
-  }
- }
+ "locs": {}
 }

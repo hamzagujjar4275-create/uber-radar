@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798149133.102464,
+ "_fb_checked": 1798151227.770049,
  "_hello": "2026-12-24",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -525,7 +525,7 @@
    "told": false
   },
   "location": {
-   "bad": 10152,
+   "bad": 10208,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -535,9 +535,9 @@
    "told": false
   },
   "rail_empty": {
-   "bad": 0,
-   "detail": "",
-   "told": false
+   "bad": 7,
+   "detail": "11 hubs, all with no trains listed",
+   "told": true
   },
   "script": {
    "bad": 0,

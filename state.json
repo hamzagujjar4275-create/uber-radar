@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798260688.1024988,
+ "_fb_checked": 1798263394.1721208,
  "_hello": "2026-12-25",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -525,7 +525,7 @@
    "told": false
   },
   "location": {
-   "bad": 11874,
+   "bad": 11930,
    "detail": "no location in the last 2 h",
    "told": true
   },

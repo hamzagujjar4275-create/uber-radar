@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798398891.7308471,
+ "_fb_checked": 1798401255.1959605,
  "_hello": "2026-12-27",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -581,13 +581,13 @@
    "told": false
   },
   "location": {
-   "bad": 14338,
+   "bad": 14394,
    "detail": "no location in the last 2 h",
    "told": true
   },
   "rail": {
-   "bad": 1,
-   "detail": "22/28 stations failed - MAN: backing off (rate limited)",
+   "bad": 0,
+   "detail": "",
    "told": false
   },
   "rail_empty": {

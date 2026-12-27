@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798396565.8115816,
+ "_fb_checked": 1798398891.7308471,
  "_hello": "2026-12-27",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -554,6 +554,22 @@
    "loc": "SPT",
    "score": 7,
    "value": 260
+  },
+  {
+   "drive": 2,
+   "id": "MAN-1798398070",
+   "jobs": 3.9,
+   "loc": "MAN",
+   "score": 7,
+   "value": 240
+  },
+  {
+   "drive": 4,
+   "id": "MCO-1798398250",
+   "jobs": 6.7,
+   "loc": "MCO",
+   "score": 8,
+   "value": 395
   }
  ],
  "fb_since": 0,
@@ -565,13 +581,13 @@
    "told": false
   },
   "location": {
-   "bad": 14282,
+   "bad": 14338,
    "detail": "no location in the last 2 h",
    "told": true
   },
   "rail": {
-   "bad": 0,
-   "detail": "",
+   "bad": 1,
+   "detail": "22/28 stations failed - MAN: backing off (rate limited)",
    "told": false
   },
   "rail_empty": {
@@ -588,14 +604,23 @@
  "locs": {
   "MAN": {
    "keys": [
-    "CRE",
-    "GTR",
-    "HCH",
-    "SDB"
+    "BLK",
+    "BPN",
+    "PRE"
    ],
    "score": 7,
-   "ts": 1798384466.596908,
-   "value": 228.28893573897915
+   "ts": 1798398070.249207,
+   "value": 239.9997099808878
+  },
+  "MCO": {
+   "keys": [
+    "BLK",
+    "BPN",
+    "PRE"
+   ],
+   "score": 8,
+   "ts": 1798398250.250268,
+   "value": 394.9311091665361
   },
   "SPT": {
    "keys": [],

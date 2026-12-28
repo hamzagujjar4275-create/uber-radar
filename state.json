@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798465533.878836,
+ "_fb_checked": 1798469502.547683,
  "_hello": "2026-12-28",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -666,6 +666,38 @@
    "loc": "MAN",
    "score": 8,
    "value": 317
+  },
+  {
+   "drive": 5,
+   "id": "DGT-1798468540",
+   "jobs": 4.1,
+   "loc": "DGT",
+   "score": 7,
+   "value": 218
+  },
+  {
+   "drive": 4,
+   "id": "MCO-1798468540",
+   "jobs": 3.6,
+   "loc": "MCO",
+   "score": 6,
+   "value": 197
+  },
+  {
+   "drive": 6,
+   "id": "SFD-1798469230",
+   "jobs": 5.7,
+   "loc": "SFD",
+   "score": 7,
+   "value": 257
+  },
+  {
+   "drive": 5,
+   "id": "MCV-1798469230",
+   "jobs": 3.4,
+   "loc": "MCV",
+   "score": 6,
+   "value": 154
   }
  ],
  "fb_since": 0,
@@ -677,7 +709,7 @@
    "told": false
   },
   "location": {
-   "bad": 15247,
+   "bad": 15303,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -699,18 +731,10 @@
  },
  "locs": {
   "DGT": {
-   "keys": [
-    "BLK",
-    "BPN",
-    "CRL",
-    "HWI",
-    "LAY",
-    "LEY",
-    "PFY"
-   ],
-   "score": 10,
-   "ts": 1798460287.094311,
-   "value": 1033.1412750356483
+   "keys": [],
+   "score": 7,
+   "ts": 1798468540.403001,
+   "value": 218.37483991087143
   },
   "MAN": {
    "keys": [
@@ -721,15 +745,26 @@
    "value": 316.9225929616746
   },
   "MCO": {
+   "keys": [],
+   "score": 6,
+   "ts": 1798468540.403001,
+   "value": 196.61260039725178
+  },
+  "MCV": {
    "keys": [
-    "BLK",
-    "BPN",
-    "LAY",
-    "PFY"
+    "DWN"
    ],
-   "score": 10,
-   "ts": 1798460317.094509,
-   "value": 726.98648291029
+   "score": 6,
+   "ts": 1798469230.406672,
+   "value": 154.20846496168144
+  },
+  "SFD": {
+   "keys": [
+    "DWN"
+   ],
+   "score": 7,
+   "ts": 1798469230.406672,
+   "value": 257.1677885138675
   }
  }
 }

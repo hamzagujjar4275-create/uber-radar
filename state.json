@@ -1,6 +1,6 @@
 {
- "_fb_checked": 1798441172.1722662,
- "_hello": "2026-12-27",
+ "_fb_checked": 1798461649.3670206,
+ "_hello": "2026-12-28",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
   {
@@ -626,6 +626,46 @@
    "loc": "MCV",
    "score": 10,
    "value": 1156
+  },
+  {
+   "drive": 5,
+   "id": "DGT-1798460077",
+   "jobs": 3.8,
+   "loc": "DGT",
+   "score": 8,
+   "value": 305
+  },
+  {
+   "drive": 4,
+   "id": "MCO-1798460077",
+   "jobs": 3.5,
+   "loc": "MCO",
+   "score": 7,
+   "value": 288
+  },
+  {
+   "drive": 5,
+   "id": "DGT-1798460287",
+   "jobs": 14.7,
+   "loc": "DGT",
+   "score": 10,
+   "value": 1033
+  },
+  {
+   "drive": 4,
+   "id": "MCO-1798460317",
+   "jobs": 9.8,
+   "loc": "MCO",
+   "score": 10,
+   "value": 727
+  },
+  {
+   "drive": 2,
+   "id": "MAN-1798460617",
+   "jobs": 4.1,
+   "loc": "MAN",
+   "score": 8,
+   "value": 317
   }
  ],
  "fb_since": 0,
@@ -637,13 +677,13 @@
    "told": false
   },
   "location": {
-   "bad": 15135,
+   "bad": 15191,
    "detail": "no location in the last 2 h",
    "told": true
   },
   "rail": {
-   "bad": 1,
-   "detail": "19/28 stations failed - MRF: HTTP Error 429: Too Many Requests",
+   "bad": 0,
+   "detail": "",
    "told": false
   },
   "rail_empty": {
@@ -658,25 +698,38 @@
   }
  },
  "locs": {
-  "MAN": {
+  "DGT": {
    "keys": [
-    "BGH",
-    "LDS",
-    "YRK"
-   ],
-   "score": 9,
-   "ts": 1798422747.669667,
-   "value": 463.39319294555617
-  },
-  "MCV": {
-   "keys": [
-    "BGH",
-    "LDS",
-    "YRK"
+    "BLK",
+    "BPN",
+    "CRL",
+    "HWI",
+    "LAY",
+    "LEY",
+    "PFY"
    ],
    "score": 10,
-   "ts": 1798423227.672428,
-   "value": 1155.7394614848433
+   "ts": 1798460287.094311,
+   "value": 1033.1412750356483
+  },
+  "MAN": {
+   "keys": [
+    "BPN"
+   ],
+   "score": 8,
+   "ts": 1798460617.096453,
+   "value": 316.9225929616746
+  },
+  "MCO": {
+   "keys": [
+    "BLK",
+    "BPN",
+    "LAY",
+    "PFY"
+   ],
+   "score": 10,
+   "ts": 1798460317.094509,
+   "value": 726.98648291029
   }
  }
 }

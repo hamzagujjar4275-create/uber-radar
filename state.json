@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798660680.7435405,
+ "_fb_checked": 1798663845.4079995,
  "_hello": "2026-12-30",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -730,6 +730,14 @@
    "loc": "SPT",
    "score": 9,
    "value": 441
+  },
+  {
+   "drive": 5,
+   "id": "MCV-1798663028",
+   "jobs": 4.3,
+   "loc": "MCV",
+   "score": 10,
+   "value": 767
   }
  ],
  "fb_since": 0,
@@ -741,13 +749,13 @@
    "told": false
   },
   "location": {
-   "bad": 17697,
+   "bad": 17753,
    "detail": "no location in the last 2 h",
    "told": true
   },
   "rail": {
-   "bad": 2,
-   "detail": "24/28 stations failed - MAN: backing off (rate limited)",
+   "bad": 0,
+   "detail": "",
    "told": false
   },
   "rail_empty": {
@@ -761,5 +769,17 @@
    "told": false
   }
  },
- "locs": {}
+ "locs": {
+  "MCV": {
+   "keys": [
+    "DAR",
+    "NCL",
+    "NTR",
+    "THI"
+   ],
+   "score": 10,
+   "ts": 1798663028.84346,
+   "value": 766.6339562579855
+  }
+ }
 }

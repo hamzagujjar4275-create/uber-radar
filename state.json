@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798732545.797864,
+ "_fb_checked": 1798735476.728225,
  "_hello": "2026-12-31",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -738,6 +738,14 @@
    "loc": "MCV",
    "score": 10,
    "value": 767
+  },
+  {
+   "drive": 17,
+   "id": "SPT-1798733849",
+   "jobs": 11.4,
+   "loc": "SPT",
+   "score": 9,
+   "value": 585
   }
  ],
  "fb_since": 0,
@@ -749,7 +757,7 @@
    "told": false
   },
   "location": {
-   "bad": 18489,
+   "bad": 18545,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -769,5 +777,19 @@
    "told": false
   }
  },
- "locs": {}
+ "locs": {
+  "SPT": {
+   "keys": [
+    "CTR",
+    "GBK",
+    "LTG",
+    "MLD",
+    "NWI",
+    "PLM"
+   ],
+   "score": 9,
+   "ts": 1798733849.428197,
+   "value": 584.5550406892415
+  }
+ }
 }

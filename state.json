@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798818953.9677877,
+ "_fb_checked": 1798821688.3676684,
  "_hello": "2027-01-01",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -794,6 +794,14 @@
    "loc": "MCV",
    "score": 8,
    "value": 369
+  },
+  {
+   "drive": 4,
+   "id": "MCO-1798821559",
+   "jobs": 3.2,
+   "loc": "MCO",
+   "score": 6,
+   "value": 194
   }
  ],
  "fb_since": 0,
@@ -805,7 +813,7 @@
    "told": false
   },
   "location": {
-   "bad": 19589,
+   "bad": 19645,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -826,6 +834,15 @@
   }
  },
  "locs": {
+  "MCO": {
+   "keys": [
+    "CLY",
+    "DOR"
+   ],
+   "score": 6,
+   "ts": 1798821559.27745,
+   "value": 194.3876372789001
+  },
   "MCV": {
    "keys": [
     "LEG",

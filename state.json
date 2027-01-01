@@ -1,5 +1,5 @@
 {
- "_fb_checked": 1798843376.40142,
+ "_fb_checked": 1798845873.8376532,
  "_hello": "2027-01-01",
  "_watch_sig": "CNG,CRE,CTR,DGT,ELP,HTF,KNF,LIV,LPY,LVC,MAC,MAN,MCO,MCV,MIA,MRF,NAN,NWI,PRE,RUN,SFD,SOT,SPT,WAC,WBQ,WID,WML,WSF",
  "alerts": [
@@ -837,7 +837,7 @@
    "told": false
   },
   "location": {
-   "bad": 20149,
+   "bad": 20205,
    "detail": "no location in the last 2 h",
    "told": true
   },
@@ -870,17 +870,6 @@
    "score": 10,
    "ts": 1798839706.480373,
    "value": 1070.108507733982
-  },
-  "SPT": {
-   "keys": [
-    "ALF",
-    "CHD",
-    "LGM",
-    "SHF"
-   ],
-   "score": 9,
-   "ts": 1798823229.218446,
-   "value": 523.540190609957
   }
  }
 }
